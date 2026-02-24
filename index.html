@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prophet Forecasting Dashboard</title>
+    <script src="https://code.highcharts.com/highcharts.js"></script>
+    <script src="https://code.highcharts.com/highcharts-more.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5/papaparse.min.js"></script>
+    <style>
+        :root {
+            --bg: #f5f6f8;
+            --surface: #ffffff;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --border: #e2e8f0;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --radius: 12px;
+            --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+        }
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+            padding: 32px 24px;
+        }
+        header {
+            margin-bottom: 28px;
+        }
+        header h1 {
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+        header p {
+            color: var(--text-muted);
+            margin-top: 6px;
+            font-size: 15px;
+        }
+        .card {
+            background: var(--surface);
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow);
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .card-header h3 {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text);
+        }
+        .top-bar {
+            display: flex;
+            gap: 12px;
+            align-items: stretch;
+            margin-bottom: 20px;
+        }
+        .upload-area {
+            flex: 1;
+            border: 2px dashed var(--border);
+            border-radius: var(--radius);
+            padding: 20px 24px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            background: var(--surface);
+        }
+        .upload-area:hover, .upload-area.dragover {
+            border-color: var(--primary);
+            background: rgba(37, 99, 235, 0.03);
+        }
+        .upload-area.loaded {
+            border-color: #22c55e;
+            border-style: solid;
+            background: rgba(34, 197, 94, 0.04);
+        }
+        .upload-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: rgba(37, 99, 235, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .upload-icon svg {
+            width: 20px;
+            height: 20px;
+            color: var(--primary);
+        }
+        .upload-text strong {
+            font-size: 14px;
+            display: block;
+        }
+        .upload-text span {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+        .demo-btn {
+            padding: 12px 20px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text);
+            transition: all 0.15s;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .demo-btn:hover {
+            background: var(--bg);
+            border-color: #cbd5e1;
+        }
+        #mapping-panel {
+            display: none;
+        }
+        #mapping-panel.visible {
+            display: block;
+        }
+        .mapping-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 14px;
+        }
+        .mapping-grid .field label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+        .mapping-grid .field select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 13px;
+            color: var(--text);
+            background: var(--surface);
+            cursor: pointer;
+            transition: border-color 0.15s;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%2364748b' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            padding-right: 30px;
+        }
+        .mapping-grid .field select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+        .btn-primary {
+            padding: 9px 22px;
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background 0.15s;
+            align-self: flex-end;
+            margin-top: auto;
+        }
+        .btn-primary:hover {
+            background: var(--primary-hover);
+        }
+        #chart-container-exp, #chart-container-rev {
+            min-height: 480px;
+        }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .badge-demo {
+            background: rgba(37, 99, 235, 0.08);
+            color: var(--primary);
+        }
+        .badge-csv {
+            background: rgba(34, 197, 94, 0.08);
+            color: #16a34a;
+        }
+        .mapping-sections {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 12px;
+        }
+        .mapping-section {
+            padding: 16px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--bg);
+        }
+        .section-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--primary);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        @media (max-width: 640px) {
+            .container { padding: 16px; }
+            .top-bar { flex-direction: column; }
+            .mapping-grid { grid-template-columns: 1fr; }
+            .mapping-sections { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Prophet Forecasting Dashboard</h1>
+            <p>Visualize time-series forecasts with historical trends, Prophet predictions, and uncertainty intervals</p>
+        </header>
+
+        <div class="top-bar">
+            <div id="upload-area" class="upload-area">
+                <div class="upload-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"/>
+                    </svg>
+                </div>
+                <div class="upload-text">
+                    <strong id="upload-label">Drop CSV here or click to upload</strong>
+                    <span>Supports Prophet forecast output with date, actual, forecast, and confidence columns</span>
+                </div>
+                <input type="file" id="file-input" accept=".csv" hidden>
+            </div>
+            <button class="demo-btn" id="demo-btn" title="Load demo data">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 0 0 6 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0 1 18 16.5h-2.25m-7.5 0h7.5m-7.5 0-1 3m8.5-3 1 3m0 0 .5 1.5m-.5-1.5h-9.5m0 0-.5 1.5"/>
+                </svg>
+                Demo Data
+            </button>
+        </div>
+
+        <div id="mapping-panel" class="card">
+            <div class="card-header">
+                <h3>Column Mapping</h3>
+                <span class="badge badge-csv" id="file-badge"></span>
+            </div>
+            <div class="mapping-grid" style="margin-bottom:8px;">
+                <div class="field">
+                    <label>Date (shared)</label>
+                    <select id="col-date"></select>
+                </div>
+                <div class="field">
+                    <label>Forecast Start</label>
+                    <input type="text" id="forecast-start" placeholder="Auto-detect" style="width:100%;padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;">
+                </div>
+            </div>
+            <div class="mapping-sections">
+                <div class="mapping-section">
+                    <h4 class="section-label">Expense</h4>
+                    <div class="mapping-grid">
+                        <div class="field"><label>Actual</label><select id="col-exp-actual"></select></div>
+                        <div class="field"><label>Forecast</label><select id="col-exp-forecast"></select></div>
+                        <div class="field"><label>Lower Bound</label><select id="col-exp-low"></select></div>
+                        <div class="field"><label>Upper Bound</label><select id="col-exp-high"></select></div>
+                    </div>
+                </div>
+                <div class="mapping-section">
+                    <h4 class="section-label">Revenue</h4>
+                    <div class="mapping-grid">
+                        <div class="field"><label>Actual</label><select id="col-rev-actual"></select></div>
+                        <div class="field"><label>Forecast</label><select id="col-rev-forecast"></select></div>
+                        <div class="field"><label>Lower Bound</label><select id="col-rev-low"></select></div>
+                        <div class="field"><label>Upper Bound</label><select id="col-rev-high"></select></div>
+                    </div>
+                </div>
+            </div>
+            <div style="margin-top:18px;text-align:right;">
+                <button class="btn-primary" id="render-btn">Render Charts</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3>Expense Forecast</h3>
+                <span class="badge badge-demo" id="data-source-badge-exp">Demo Data</span>
+            </div>
+            <div id="chart-container-exp"></div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3>Revenue Forecast</h3>
+                <span class="badge badge-demo" id="data-source-badge-rev">Demo Data</span>
+            </div>
+            <div id="chart-container-rev"></div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        let parsedCSV = null;
+        let expChart = null;
+        let revChart = null;
+
+        function parseDate(str) {
+            if (str == null) return null;
+            str = String(str).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+                const [y, m, d] = str.split('-').map(Number);
+                return Date.UTC(y, m - 1, d);
+            }
+            if (/^\d{4}-\d{2}$/.test(str)) {
+                const [y, m] = str.split('-').map(Number);
+                return Date.UTC(y, m - 1, 1);
+            }
+            if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(str)) {
+                const [m, d, y] = str.split('/').map(Number);
+                return Date.UTC(y, m - 1, d);
+            }
+            const ts = Date.parse(str);
+            return isNaN(ts) ? null : ts;
+        }
+
+        function formatAxisValue(val) {
+            const abs = Math.abs(val);
+            if (abs >= 1e9) return (val / 1e9).toFixed(1) + 'B';
+            if (abs >= 1e6) return (val / 1e6).toFixed(0) + 'M';
+            if (abs >= 1e3) return (val / 1e3).toFixed(0) + 'K';
+            return val.toFixed(0);
+        }
+
+        function formatTooltipValue(val) {
+            const abs = Math.abs(val);
+            if (abs >= 1e9) return (val / 1e9).toFixed(2) + 'B';
+            if (abs >= 1e6) return (val / 1e6).toFixed(2) + 'M';
+            if (abs >= 1e3) return (val / 1e3).toFixed(1) + 'K';
+            return val.toFixed(2);
+        }
+
+        function generateMockData() {
+            const trainMonths = [
+                '2016-01','2016-02','2016-03','2016-04','2016-05','2016-06',
+                '2016-07','2016-08','2016-09','2016-10','2016-11','2016-12',
+                '2017-01','2017-02','2017-03','2017-04','2017-05','2017-06',
+                '2017-07','2017-08','2017-09','2017-10','2017-11','2017-12'
+            ];
+            const testMonths = [
+                '2018-01','2018-02','2018-03','2018-04','2018-05','2018-06',
+                '2018-07','2018-08','2018-09','2018-10','2018-11','2018-12'
+            ];
+            const forecastStart = parseDate('2018-01');
+
+            const expTrainVals = [
+                1150, 1450, 1350, 1200, 1250, 1200, 1300, 1450, 1300, 1380, 900, 1400,
+                1500, 1200, 2850, 2500, 1100, 1050, 1550, 1500, 1450, 1500, 1500, 1550
+            ].map(v => v * 1e6);
+            const expForecast = [
+                1552, 3600, 1900, 500, 1150, 2100, 1180, 2150, 1860, 2300, 1290, 960
+            ].map(v => v * 1e6);
+            const expLow = [
+                1388, 500, 750, 200, 600, 800, 500, 750, 600, 900, 500, 300
+            ].map(v => v * 1e6);
+            const expHigh = [
+                1736, 3900, 2600, 1500, 2500, 2500, 2500, 2600, 2600, 3000, 2500, 2400
+            ].map(v => v * 1e6);
+
+            const revTrainVals = [
+                -5600, -6560, -7970, -8160, -9130, -8950, -8530, -8530, -7890, -9120, -8450, -9750,
+                -5490, -6350, -7930, -8280, -7530, -8390, -8430, -9940, -5880, -8500, -7360, -10670
+            ].map(v => v * 1e6);
+            const revForecast = [
+                -5486, -6349, -7927, -8278, -7532, -8391, -8434, -9938, -5884, -8495, -7363, -10673
+            ].map(v => v * 1e6);
+            const revLow = [
+                -5751, -6827, -8700, -9360, -8730, -9880, -10130, -12300, -7990, -11220, -10170, -14100
+            ].map(v => v * 1e6);
+            const revHigh = [
+                -5247, -5900, -7200, -7200, -6350, -6950, -6750, -7650, -3850, -5900, -4700, -7400
+            ].map(v => v * 1e6);
+
+            return {
+                expense: {
+                    title: 'Operating Expense Forecasting',
+                    trainData: trainMonths.map((d, i) => [parseDate(d), expTrainVals[i]]),
+                    forecastData: testMonths.map((d, i) => [parseDate(d), expForecast[i]]),
+                    rangeData: testMonths.map((d, i) => [parseDate(d), expLow[i], expHigh[i]]),
+                    forecastStart: forecastStart
+                },
+                revenue: {
+                    title: 'Revenue Forecasting',
+                    trainData: trainMonths.map((d, i) => [parseDate(d), revTrainVals[i]]),
+                    forecastData: testMonths.map((d, i) => [parseDate(d), revForecast[i]]),
+                    rangeData: testMonths.map((d, i) => [parseDate(d), revLow[i], revHigh[i]]),
+                    forecastStart: forecastStart
+                }
+            };
+        }
+
+        function renderChart(data, containerId) {
+            const series = [];
+
+            if (data.trainData && data.trainData.length > 0) {
+                const trainPoints = data.trainData.filter(d => d[0] != null && d[1] != null);
+                if (data.forecastData && data.forecastData.length > 0) {
+                    const firstForecast = data.forecastData.find(d => d[0] != null && d[1] != null);
+                    if (firstForecast) trainPoints.push([firstForecast[0], firstForecast[1]]);
+                }
+                series.push({
+                    name: 'Actual',
+                    type: 'line',
+                    data: trainPoints,
+                    color: '#2e7d32',
+                    marker: { enabled: true, radius: 3.5, symbol: 'circle' },
+                    lineWidth: 2,
+                    zIndex: 2
+                });
+            }
+
+            if (data.rangeData && data.rangeData.length > 0) {
+                series.push({
+                    name: 'Uncertainty Interval',
+                    type: 'arearange',
+                    data: data.rangeData.filter(d => d[0] != null && d[1] != null && d[2] != null),
+                    color: 'rgba(239, 83, 80, 0.15)',
+                    fillOpacity: 1,
+                    lineWidth: 0,
+                    zIndex: 0,
+                    enableMouseTracking: true,
+                    states: { inactive: { enabled: false } },
+                    marker: { enabled: false }
+                });
+            }
+
+            if (data.forecastData && data.forecastData.length > 0) {
+                series.push({
+                    name: 'Prophet Forecast',
+                    type: 'line',
+                    data: data.forecastData.filter(d => d[0] != null && d[1] != null),
+                    color: '#ef5350',
+                    lineWidth: 2.5,
+                    zIndex: 3,
+                    marker: { enabled: false }
+                });
+            }
+
+
+            const xAxisConfig = {
+                type: 'datetime',
+                dateTimeLabelFormats: {
+                    month: '%Y-%m',
+                    year: '%Y'
+                },
+                title: { text: 'Date' },
+                gridLineWidth: 1,
+                gridLineColor: '#f0f0f0'
+            };
+
+            if (data.forecastStart != null) {
+                xAxisConfig.plotLines = [{
+                    color: '#9e9e9e',
+                    dashStyle: 'Dash',
+                    value: data.forecastStart,
+                    width: 2,
+                    zIndex: 5,
+                    label: {
+                        text: 'Forecast Start',
+                        rotation: 0,
+                        style: { color: '#757575', fontSize: '11px', fontWeight: '500' },
+                        y: 15
+                    }
+                }];
+            }
+
+            return Highcharts.chart(containerId, {
+                chart: {
+                    zooming: {
+                        type: 'x',
+                        resetButton: {
+                            theme: {
+                                fill: '#ffffff',
+                                stroke: '#e2e8f0',
+                                r: 6,
+                                style: { fontSize: '12px', fontWeight: '500' },
+                                states: { hover: { fill: '#f1f5f9' } }
+                            },
+                            position: { align: 'right', x: -10, y: 6 },
+                            relativeTo: 'spacingBox'
+                        }
+                    },
+                    style: { fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
+                    height: 480
+                },
+                title: {
+                    text: data.title || 'Forecasting Results',
+                    style: { fontSize: '17px', fontWeight: '600' }
+                },
+                subtitle: {
+                    text: 'Drag to zoom \u2022 Scroll to pan',
+                    style: { color: '#94a3b8', fontSize: '12px' }
+                },
+                xAxis: xAxisConfig,
+                yAxis: {
+                    title: { text: '' },
+                    labels: {
+                        formatter: function() { return formatAxisValue(this.value); }
+                    },
+                    gridLineColor: '#f0f0f0'
+                },
+                tooltip: {
+                    shared: true,
+                    crosshairs: { color: '#e0e0e0', dashStyle: 'Dash' },
+                    xDateFormat: '%Y-%m',
+                    backgroundColor: 'rgba(255,255,255,0.96)',
+                    borderColor: '#e2e8f0',
+                    borderRadius: 8,
+                    shadow: { color: 'rgba(0,0,0,0.06)', offsetX: 0, offsetY: 2, width: 8 },
+                    style: { fontSize: '13px' },
+                    formatter: function() {
+                        let html = '<span style="font-size:12px;font-weight:600;">' + Highcharts.dateFormat('%Y-%m', this.x) + '</span><br/>';
+                        let forecastVal = null, upperVal = null, lowerVal = null;
+                        let forecastColor = '#ef5350', rangeColor = 'rgba(239, 83, 80, 0.5)';
+                        this.points.forEach(function(p) {
+                            if (p.series.type === 'arearange') {
+                                upperVal = p.point.high;
+                                lowerVal = p.point.low;
+                                rangeColor = p.color;
+                            } else if (p.series.type === 'line') {
+                                if (p.series.name === 'Prophet Forecast') {
+                                    forecastVal = p.y;
+                                    forecastColor = p.color;
+                                } else {
+                                    html += '<span style="color:' + p.color + ';">\u25CF</span> ' + p.series.name + ': <b>' + formatTooltipValue(p.y) + '</b><br/>';
+                                }
+                            }
+                        });
+                        if (upperVal != null) html += '<span style="color:' + rangeColor + ';">\u25CF</span> Upper Bound: <b>' + formatTooltipValue(upperVal) + '</b><br/>';
+                        if (forecastVal != null) html += '<span style="color:' + forecastColor + ';">\u25CF</span> Prophet Forecast: <b>' + formatTooltipValue(forecastVal) + '</b><br/>';
+                        if (lowerVal != null) html += '<span style="color:' + rangeColor + ';">\u25CF</span> Lower Bound: <b>' + formatTooltipValue(lowerVal) + '</b><br/>';
+                        return html;
+                    }
+                },
+                legend: {
+                    align: 'right',
+                    verticalAlign: 'top',
+                    layout: 'vertical',
+                    floating: true,
+                    x: -10,
+                    y: 70,
+                    backgroundColor: 'rgba(255,255,255,0.85)',
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: '#e2e8f0',
+                    padding: 10,
+                    itemStyle: { fontSize: '12px', fontWeight: '500' },
+                    symbolRadius: 3
+                },
+                plotOptions: {
+                    series: {
+                        animation: { duration: 800 }
+                    }
+                },
+                credits: { enabled: false },
+                series: series
+            });
+        }
+
+        // --- Auto-detection for CSV column mapping ---
+        function scoreColumn(name, patterns) {
+            const lower = name.toLowerCase();
+            for (let i = 0; i < patterns.length; i++) {
+                if (patterns[i] instanceof RegExp) {
+                    if (patterns[i].test(lower)) return patterns.length - i;
+                } else {
+                    if (lower === patterns[i]) return patterns.length - i + 10;
+                }
+            }
+            return 0;
+        }
+
+        function autoDetect(fields) {
+            const datePatterns = ['date', 'ds', /^timestamp$/, /date/, /time/, /period/, /month/];
+
+            function bestMatch(patterns, include, exclude) {
+                let best = '', bestScore = 0;
+                fields.forEach(f => {
+                    const lower = f.toLowerCase();
+                    if (include && !include.test(lower)) return;
+                    if (exclude && exclude.test(lower)) return;
+                    const s = scoreColumn(f, patterns);
+                    if (s > bestScore) { bestScore = s; best = f; }
+                });
+                return best;
+            }
+
+            function bestMatchSimple(patterns) {
+                let best = '', bestScore = 0;
+                fields.forEach(f => {
+                    const s = scoreColumn(f, patterns);
+                    if (s > bestScore) { bestScore = s; best = f; }
+                });
+                return best;
+            }
+
+            const forecastPatterns = [/prophet.*forecast/, /^yhat$/, /forecast/, /predicted/, /prophet/];
+            const actualPatterns = [/actual.*flow/, /^actual$/, /actual/, /observed/, /^y$/];
+            const lowPatterns = [/yhat_lower/, /_low$/, /lower/, /low/, /min/];
+            const highPatterns = [/yhat_upper/, /_high$/, /upper/, /high/, /max/];
+
+            return {
+                date: bestMatchSimple(datePatterns),
+                exp: {
+                    actual: bestMatch(actualPatterns, /exp/, null),
+                    forecast: bestMatch(forecastPatterns, /exp/, null),
+                    low: bestMatch(lowPatterns, /exp/, null),
+                    high: bestMatch(highPatterns, /exp/, null)
+                },
+                rev: {
+                    actual: bestMatch(actualPatterns, /rev/, null),
+                    forecast: bestMatch(forecastPatterns, /rev/, null),
+                    low: bestMatch(lowPatterns, /rev/, null),
+                    high: bestMatch(highPatterns, /rev/, null)
+                }
+            };
+        }
+
+        function populateSelect(id, fields, selected) {
+            const sel = document.getElementById(id);
+            sel.innerHTML = '<option value="">(None)</option>';
+            fields.forEach(f => {
+                const opt = document.createElement('option');
+                opt.value = f;
+                opt.textContent = f;
+                if (f === selected) opt.selected = true;
+                sel.appendChild(opt);
+            });
+        }
+
+        function showMappingPanel(fields, filename) {
+            const mapping = autoDetect(fields);
+            populateSelect('col-date', fields, mapping.date);
+
+            populateSelect('col-exp-actual', fields, mapping.exp.actual);
+            populateSelect('col-exp-forecast', fields, mapping.exp.forecast);
+            populateSelect('col-exp-low', fields, mapping.exp.low);
+            populateSelect('col-exp-high', fields, mapping.exp.high);
+
+            populateSelect('col-rev-actual', fields, mapping.rev.actual);
+            populateSelect('col-rev-forecast', fields, mapping.rev.forecast);
+            populateSelect('col-rev-low', fields, mapping.rev.low);
+            populateSelect('col-rev-high', fields, mapping.rev.high);
+
+            document.getElementById('file-badge').textContent = filename;
+            document.getElementById('mapping-panel').classList.add('visible');
+            document.getElementById('forecast-start').value = '';
+        }
+
+        function getMapping(prefix) {
+            return {
+                date: document.getElementById('col-date').value,
+                actual: document.getElementById('col-' + prefix + '-actual').value,
+                forecast: document.getElementById('col-' + prefix + '-forecast').value,
+                low: document.getElementById('col-' + prefix + '-low').value,
+                high: document.getElementById('col-' + prefix + '-high').value
+            };
+        }
+
+        function toNum(val) {
+            if (val == null || val === '') return null;
+            const n = typeof val === 'number' ? val : parseFloat(String(val).replace(/,/g, ''));
+            return isNaN(n) ? null : n;
+        }
+
+        function extractChartData(rows, mapping, title) {
+            const dateCol = mapping.date;
+            const actualCol = mapping.actual;
+            const forecastCol = mapping.forecast;
+            const lowCol = mapping.low;
+            const highCol = mapping.high;
+
+            if (!dateCol) {
+                alert('Please select a Date column.');
+                return null;
+            }
+
+            let allDates = [];
+            let actualByDate = {};
+            let forecastByDate = {};
+            let rangeByDate = {};
+
+            rows.forEach(row => {
+                const ts = parseDate(row[dateCol]);
+                if (ts == null) return;
+                allDates.push(ts);
+
+                if (actualCol && row[actualCol] != null) {
+                    const v = toNum(row[actualCol]);
+                    if (v != null) actualByDate[ts] = v;
+                }
+                if (forecastCol && row[forecastCol] != null) {
+                    const v = toNum(row[forecastCol]);
+                    if (v != null) forecastByDate[ts] = v;
+                }
+                if (lowCol && highCol && row[lowCol] != null && row[highCol] != null) {
+                    const lo = toNum(row[lowCol]);
+                    const hi = toNum(row[highCol]);
+                    if (lo != null && hi != null) rangeByDate[ts] = [lo, hi];
+                }
+            });
+
+            allDates = [...new Set(allDates)].sort((a, b) => a - b);
+
+            const forecastStartInput = document.getElementById('forecast-start').value.trim();
+            let forecastStartTS = forecastStartInput ? parseDate(forecastStartInput) : null;
+
+            if (!forecastStartTS) {
+                const forecastDates = Object.keys(forecastByDate).map(Number).sort((a, b) => a - b);
+                if (forecastDates.length > 0) forecastStartTS = forecastDates[0];
+            }
+
+            let trainData = [];
+
+            allDates.forEach(ts => {
+                if (actualByDate[ts] != null) {
+                    trainData.push([ts, actualByDate[ts]]);
+                }
+            });
+
+            const forecastData = [];
+            const rangeDates = Object.keys(forecastByDate).map(Number).sort((a, b) => a - b);
+            rangeDates.forEach(ts => {
+                forecastData.push([ts, forecastByDate[ts]]);
+            });
+
+            const rangeData = [];
+            Object.keys(rangeByDate).map(Number).sort((a, b) => a - b).forEach(ts => {
+                rangeData.push([ts, rangeByDate[ts][0], rangeByDate[ts][1]]);
+            });
+
+            const chartTitle = title || (forecastCol ? forecastCol.replace(/_/g, ' ') : 'Forecast Results');
+
+            return {
+                title: chartTitle,
+                trainData,
+                forecastData,
+                rangeData,
+                forecastStart: forecastStartTS
+            };
+        }
+
+        // --- File upload ---
+        function setupUpload() {
+            const area = document.getElementById('upload-area');
+            const input = document.getElementById('file-input');
+            const label = document.getElementById('upload-label');
+
+            area.addEventListener('click', () => input.click());
+
+            area.addEventListener('dragover', e => {
+                e.preventDefault();
+                area.classList.add('dragover');
+            });
+            area.addEventListener('dragleave', () => area.classList.remove('dragover'));
+            area.addEventListener('drop', e => {
+                e.preventDefault();
+                area.classList.remove('dragover');
+                const file = e.dataTransfer.files[0];
+                if (file) handleFile(file);
+            });
+
+            input.addEventListener('change', () => {
+                if (input.files[0]) handleFile(input.files[0]);
+            });
+        }
+
+        function handleFile(file) {
+            if (!file.name.toLowerCase().endsWith('.csv')) {
+                alert('Please upload a .csv file');
+                return;
+            }
+            const area = document.getElementById('upload-area');
+            const label = document.getElementById('upload-label');
+
+            Papa.parse(file, {
+                header: true,
+                dynamicTyping: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    if (results.errors.length > 0 && results.data.length === 0) {
+                        alert('Error parsing CSV: ' + results.errors[0].message);
+                        return;
+                    }
+                    parsedCSV = results;
+                    label.textContent = file.name;
+                    area.classList.add('loaded');
+                    showMappingPanel(results.meta.fields, file.name);
+                }
+            });
+        }
+
+        function destroyCharts() {
+            if (expChart) { expChart.destroy(); expChart = null; }
+            if (revChart) { revChart.destroy(); revChart = null; }
+        }
+
+        function renderBothDemo() {
+            destroyCharts();
+            const mock = generateMockData();
+            expChart = renderChart(mock.expense, 'chart-container-exp');
+            revChart = renderChart(mock.revenue, 'chart-container-rev');
+        }
+
+        // --- Event listeners ---
+        document.getElementById('render-btn').addEventListener('click', function() {
+            if (!parsedCSV) return;
+            destroyCharts();
+
+            const expMapping = getMapping('exp');
+            const expData = extractChartData(parsedCSV.data, expMapping, 'Operating Expense Forecasting');
+            if (expData) {
+                expChart = renderChart(expData, 'chart-container-exp');
+                document.getElementById('data-source-badge-exp').textContent = 'CSV Data';
+                document.getElementById('data-source-badge-exp').className = 'badge badge-csv';
+            }
+
+            const revMapping = getMapping('rev');
+            const revData = extractChartData(parsedCSV.data, revMapping, 'Revenue Forecasting');
+            if (revData) {
+                revChart = renderChart(revData, 'chart-container-rev');
+                document.getElementById('data-source-badge-rev').textContent = 'CSV Data';
+                document.getElementById('data-source-badge-rev').className = 'badge badge-csv';
+            }
+        });
+
+        document.getElementById('demo-btn').addEventListener('click', function() {
+            document.getElementById('mapping-panel').classList.remove('visible');
+            document.getElementById('upload-area').classList.remove('loaded');
+            document.getElementById('upload-label').textContent = 'Drop CSV here or click to upload';
+            document.getElementById('file-input').value = '';
+            parsedCSV = null;
+
+            renderBothDemo();
+            document.getElementById('data-source-badge-exp').textContent = 'Demo Data';
+            document.getElementById('data-source-badge-exp').className = 'badge badge-demo';
+            document.getElementById('data-source-badge-rev').textContent = 'Demo Data';
+            document.getElementById('data-source-badge-rev').className = 'badge badge-demo';
+        });
+
+        // --- Init ---
+        setupUpload();
+        renderBothDemo();
+    })();
+    </script>
+</body>
+</html>
